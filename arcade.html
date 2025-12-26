@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade Pro - Edition Tetris</title>
+    <style>
+        :root {
+            --bg-color: #0f0c29;
+            --console-body: #ced6e0;
+            --screen-bg: #000;
+            --btn-red: #ff4757;
+            --btn-yellow: #eccc68;
+            --dpad-color: #2f3542;
+        }
+
+        body {
+            background: radial-gradient(circle, #24243e, #0f0c29);
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; margin: 0; font-family: 'Courier New', monospace; overflow: hidden;
+        }
+
+        .console {
+            background: var(--console-body);
+            border: 8px solid #a4b0be; border-radius: 40px;
+            width: 400px; padding: 25px; position: relative;
+            box-shadow: 0 15px 0 #747d8c, 0 30px 60px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        .screen-frame {
+            background: #2f3542; padding: 12px; border-radius: 12px;
+            border: 4px solid #1e272e; margin-bottom: 15px;
+        }
+
+        .screen {
+            width: 320px; height: 240px; background: var(--screen-bg);
+            border-radius: 4px; position: relative; overflow: hidden;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: #00ff00;
+        }
+
+        canvas { display: none; z-index: 5; }
+        
+        #overlay-ui, #shop-ui, #credits-ui, #mode-selection-ui {
+            display: none; position: absolute; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.95); flex-direction: column;
+            justify-content: center; align-items: center; text-align: center; z-index: 20;
+        }
+
+        .btn-mode {
+            background: #444; color: #fff; border: 2px solid #fff;
+            padding: 10px 20px; margin: 5px; cursor: pointer; width: 150px;
+            font-family: 'Courier New', monospace; font-weight: bold;
+        }
+        .btn-mode:hover { background: var(--btn-yellow); color: #000; }
+
+        #menu-ui { font-size: 13px; text-align: center; color: #fff; line-height: 1.4; }
+        .score-board { position: absolute; top: 5px; width: 100%; text-align: center; font-size: 12px; color: #fff; z-index: 10; background: rgba(0,0,0,0.5); }
+        
+        .shop-container { width: 90%; max-height: 150px; overflow-y: auto; margin-bottom: 10px; }
+        .shop-item { margin: 4px; padding: 6px; border: 1px solid #555; cursor: pointer; font-size: 11px; color: #fff; background: #111; }
+        .shop-item:hover { border-color: var(--btn-yellow); }
+
+        .game-list { display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap; justify-content: center; width: 100%; }
+        .game-thumb {
+            width: 42px; height: 42px; border-radius: 8px; cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 18px; border: 2px solid #fff; background: #f1f2f6; transition: 0.2s;
+        }
+        .game-thumb:hover { transform: scale(1.1); background: #fff; }
+
+        .controls { display: flex; justify-content: space-between; width: 100%; }
+        .dpad { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); }
+        .btn-dir { background: var(--dpad-color); color: white; display: flex; justify-content: center; align-items: center; cursor: pointer; font-size: 20px; user-select: none; }
+        .up { grid-column: 2; border-radius: 8px 8px 0 0; }
+        .left { grid-column: 1; grid-row: 2; border-radius: 8px 0 0 8px; }
+        .right { grid-column: 3; grid-row: 2; border-radius: 0 8px 8px 0; }
+        .down { grid-column: 2; grid-row: 3; border-radius: 0 0 8px 8px; }
+
+        .action-buttons { display: flex; gap: 15px; align-items: center; }
+        .btn-act { width: 60px; height: 60px; border-radius: 50%; display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; font-size: 20px; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,0.3); user-select: none; }
+        .btn-a { background: var(--btn-red); }
+        .btn-b { background: var(--btn-yellow); }
+
+        .hidden-screw {
+            position: absolute; bottom: 15px; right: 15px;
+            width: 12px; height: 12px; background: #95a5a6;
+            border-radius: 50%; cursor: pointer; opacity: 0.5;
+            box-shadow: inset 2px 2px 2px rgba(0,0,0,0.5);
+        }
+        .hidden-screw:after {
+            content: ''; position: absolute; top: 50%; left: 10%;
+            width: 80%; height: 2px; background: #7f8c8d; transform: rotate(45deg);
+        }
+    </style>
+</head>
+<body>
+
+<div class="console">
+    <div class="screen-frame">
+        <div class="screen" id="screen">
+            <div id="score" class="score-board"></div>
+            
+            <div id="overlay-ui">
+                <h2 id="overlay-title" style="margin:0; font-size: 18px;">MESSAGE</h2>
+                <p id="overlay-msg" style="color:#fff; font-size: 12px; margin: 10px;"></p>
+                <p style="font-size:10px; color:var(--btn-yellow)">B pour Menu</p>
+            </div>
+
+            <div id="mode-selection-ui">
+                <h3 id="mode-title" style="color:var(--btn-yellow); margin-bottom: 15px;">MODE DE JEU</h3>
+                <button class="btn-mode" onclick="launchGameMode('IA')">SOLO VS IA</button>
+                <button class="btn-mode" onclick="launchGameMode('LOCAL')">LOCAL 2 J.</button>
+            </div>
+
+            <div id="shop-ui">
+                <h3 style="color:var(--btn-yellow); margin:5px; font-size: 14px;">BOUTIQUE 🛒</h3>
+                <div id="shop-status" style="font-size: 10px; color: #0f0; height: 15px;"></div>
+                <div id="coins-display" style="font-size:12px; margin: 5px;">Pièces: 0</div>
+                <div class="shop-container">
+                    <div class="shop-item" onclick="buy('run', '#e84393', 10)">🏃 Skin Rose (10💰)</div>
+                    <div class="shop-item" onclick="buy('shooter', '#55efc4', 15)">👾 Laser Vert (15💰)</div>
+                    <div class="shop-item" onclick="buy('snake', '#a29bfe', 20)">🐍 Serpent Violet (20💰)</div>
+                    <div class="shop-item" onclick="buy('ttt', '#00d2ff', 25)">❌ Tic-Tac-Néon (25💰)</div>
+                </div>
+                <p style="font-size:9px; color:var(--btn-red)">B pour quitter</p>
+            </div>
+
+            <div id="credits-ui">
+                <h3 style="color:var(--btn-red); margin-bottom:20px;">CRÉDITS</h3>
+                <h2 style="color:var(--btn-yellow); letter-spacing: 2px;">BOULOU</h2>
+                <p style="color:#888; font-size: 10px; margin-top: 30px;">Merci d'avoir joué !</p>
+                <p style="font-size:9px; color:var(--btn-red)">B pour quitter</p>
+            </div>
+
+            <div id="menu-ui">
+                <b style="color:#ff4757; font-size: 18px;">ARCADE PRO</b><br>
+                <span id="global-coins" style="font-size:12px; color:#eccc68">💰 0</span><br><br>
+                🏃 Run | 👾 Shoot | 🧱 Briques | 🕹️ Tetris<br>
+                🐍 Snake | 🏓 Pong | 🐦 Bird<br>
+                ❌ TicTacToe<br><br>
+                <small style="color:#888">Choisissez un jeu</small>
+            </div>
+
+            <canvas id="gameCanvas" width="320" height="240"></canvas>
+        </div>
+    </div>
+
+    <div class="game-list">
+        <div class="game-thumb" onclick="startTetris()">🕹️</div>
+        <div class="game-thumb" onclick="startPlatform()">🏃</div>
+        <div class="game-thumb" onclick="startShooter()">👾</div>
+        <div class="game-thumb" onclick="startBreakout()">🧱</div>
+        <div class="game-thumb" onclick="startSnake()">🐍</div>
+        <div class="game-thumb" onclick="askMode('PONG')">🏓</div>
+        <div class="game-thumb" onclick="startFlappy()">🐦</div>
+        <div class="game-thumb" onclick="askMode('TTT')">❌</div>
+        <div class="game-thumb" style="background:var(--btn-yellow)" onclick="openShop()">🛒</div>
+    </div>
+
+    <div class="controls">
+        <div class="dpad">
+            <div class="btn-dir up" onmousedown="input('up')" onmouseup="stopInput('up')">▲</div>
+            <div class="btn-dir left" onmousedown="input('left')" onmouseup="stopInput('left')">◀</div>
+            <div class="btn-dir right" onmousedown="input('right')" onmouseup="stopInput('right')">▶</div>
+            <div class="btn-dir down" onmousedown="input('down')" onmouseup="stopInput('down')">▼</div>
+        </div>
+        <div class="action-buttons">
+            <div class="btn-act btn-b" onclick="input('B')">B</div>
+            <div class="btn-act btn-a" onmousedown="input('A')">A</div>
+        </div>
+    </div>
+    <div class="hidden-screw" onclick="openCredits()"></div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const menuUi = document.getElementById('menu-ui');
+    const overlayUi = document.getElementById('overlay-ui');
+    const shopUi = document.getElementById('shop-ui');
+    const creditsUi = document.getElementById('credits-ui');
+    const modeUi = document.getElementById('mode-selection-ui');
+    const scoreEl = document.getElementById('score');
+    
+    let currentGame = null, loop, score, g = {};
+    let coins = 0;
+    let skins = { run: '#3498db', shooter: '#0ff', snake: '#2ecc71', ball: '#ff0', ttt: '#fff' };
+    let pendingGame = "";
+
+    function resetAll() {
+        clearInterval(loop); currentGame = null;
+        canvas.style.display = "none"; menuUi.style.display = "block"; 
+        overlayUi.style.display = "none"; shopUi.style.display = "none";
+        creditsUi.style.display = "none"; modeUi.style.display = "none";
+        scoreEl.innerText = "";
+    }
+
+    function askMode(gameName) {
+        resetAll();
+        menuUi.style.display = "none";
+        modeUi.style.display = "flex";
+        pendingGame = gameName;
+        document.getElementById('mode-title').innerText = "MODE " + gameName;
+    }
+
+    function launchGameMode(mode) {
+        if(pendingGame === 'PONG') startPong(mode);
+        if(pendingGame === 'TTT') startTicTacToe(mode);
+    }
+
+    function openCredits() { resetAll(); menuUi.style.display="none"; creditsUi.style.display="flex"; }
+    function openShop() {
+        resetAll(); menuUi.style.display="none"; shopUi.style.display="flex";
+        document.getElementById('coins-display').innerText = "Pièces: " + coins;
+    }
+
+    function buy(type, color, price) {
+        const status = document.getElementById('shop-status');
+        if(coins >= price) {
+            coins -= price; skins[type] = color;
+            document.getElementById('coins-display').innerText = "Pièces: " + coins;
+            document.getElementById('global-coins').innerText = "💰 " + coins;
+            status.style.color = "#0f0"; status.innerText = "ACHETÉ !";
+        } else {
+            status.style.color = "#f00"; status.innerText = "PAS ASSEZ DE PIÈCES !";
+        }
+    }
+
+    function showInternalMessage(title, message) {
+        clearInterval(loop);
+        overlayUi.querySelector('h2').innerText = title;
+        document.getElementById('overlay-msg').innerText = message;
+        overlayUi.style.display = "flex";
+        document.getElementById('global-coins').innerText = "💰 " + coins;
+    }
+
+    // --- TETRIS ---
+    const T_SHAPES = [
+        [[1, 1, 1, 1]], [[1, 1], [1, 1]], [[0, 1, 0], [1, 1, 1]],
+        [[1, 1, 0], [0, 1, 1]], [[0, 1, 1], [1, 1, 0]], [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]]
+    ];
+    const T_COLORS = ['#00f0f0', '#f0f000', '#a000f0', '#00f000', '#f00000', '#0000f0', '#f0a000'];
+
+    function startTetris() {
+        resetAll(); currentGame = 'tetris'; canvas.style.display = "block"; menuUi.style.display = "none";
+        g = { 
+            grid: Array.from({length: 20}, () => Array(10).fill(0)),
+            pos: {x: 3, y: 0},
+            shape: T_SHAPES[Math.floor(Math.random() * 7)],
+            color: T_COLORS[Math.floor(Math.random() * 7)],
+            timer: 0
+        };
+        score = 0;
+        loop = setInterval(updateTetris, 1000/30);
+    }
+
+    function drawTetris() {
+        ctx.fillStyle = "#000"; ctx.fillRect(0,0,320,240);
+        const sz = 10, ox = 110, oy = 20;
+        ctx.strokeStyle = "#333";
+        for(let y=0; y<20; y++) for(let x=0; x<10; x++) {
+            ctx.strokeRect(ox+x*sz, oy+y*sz, sz, sz);
+            if(g.grid[y][x]) { ctx.fillStyle = g.grid[y][x]; ctx.fillRect(ox+x*sz, oy+y*sz, sz, sz); }
+        }
+        ctx.fillStyle = g.color;
+        g.shape.forEach((row, y) => row.forEach((v, x) => {
+            if(v) ctx.fillRect(ox+(g.pos.x+x)*sz, oy+(g.pos.y+y)*sz, sz, sz);
+        }));
+        scoreEl.innerText = `LIGNES: ${score} | 💰 ${coins}`;
+    }
+
+    function updateTetris() {
+        g.timer++; if(g.timer > 20) { moveTetris(0,1); g.timer=0; }
+        drawTetris();
+    }
+
+    function moveTetris(dx, dy) {
+        g.pos.x+=dx; g.pos.y+=dy;
+        if(collideTetris()) {
+            g.pos.x-=dx; g.pos.y-=dy;
+            if(dy>0) { lockTetris(); checkLinesTetris(); newPieceTetris(); }
+        }
+    }
+
+    function collideTetris() {
+        return g.shape.some((row, y) => row.some((v, x) => {
+            let nx = g.pos.x+x, ny = g.pos.y+y;
+            return v && (nx<0 || nx>=10 || ny>=20 || (ny>=0 && g.grid[ny][nx]));
+        }));
+    }
+
+    function lockTetris() {
+        g.shape.forEach((row, y) => row.forEach((v, x) => {
+            if(v && g.pos.y+y>=0) g.grid[g.pos.y+y][g.pos.x+x] = g.color;
+        }));
+    }
+
+    function checkLinesTetris() {
+        for(let y=19; y>=0; y--) {
+            if(g.grid[y].every(v => v)) {
+                g.grid.splice(y, 1); g.grid.unshift(Array(10).fill(0));
+                score++; coins += 10; y++;
+            }
+        }
+    }
+
+    function newPieceTetris() {
+        g.pos = {x:3, y:0}; g.shape = T_SHAPES[Math.floor(Math.random()*7)];
+        g.color = T_COLORS[Math.floor(Math.random()*7)];
+        if(collideTetris()) showInternalMessage("GAME OVER", "Score: "+score);
+    }
+
+    function rotateTetris() {
+        const r = g.shape[0].map((_, i) => g.shape.map(row => row[i]).reverse());
+        const old = g.shape; g.shape = r;
+        if(collideTetris()) g.shape = old;
+    }
+
+    // --- TIC TAC TOE ---
+    function startTicTacToe(mode = 'IA') {
+        resetAll(); currentGame = 'ttt'; canvas.style.display = "block"; menuUi.style.display = "none";
+        g = { board: Array(9).fill(null), sel: 4, turn: 'X', active: true, mode: mode };
+        loop = setInterval(drawTTT, 1000/30);
+    }
+
+    function drawTTT() {
+        ctx.fillStyle = "#000"; ctx.fillRect(0,0,320,240);
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+        for(let i=1; i<3; i++) {
+            ctx.beginPath(); ctx.moveTo(i*60+70, 30); ctx.lineTo(i*60+70, 210); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(70, i*60+30); ctx.lineTo(250, i*60+30); ctx.stroke();
+        }
+        g.board.forEach((val, i) => {
+            let x = (i%3)*60+100, y = Math.floor(i/3)*60+60;
+            if(i === g.sel) { ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.fillRect(x-30, y-30, 60, 60); }
+            ctx.font = "bold 30px Arial"; ctx.textAlign = "center";
+            if(val === 'X') { ctx.fillStyle = "#ff4757"; ctx.fillText("X", x, y+10); }
+            if(val === 'O') { ctx.fillStyle = "#eccc68"; ctx.fillText("O", x, y+10); }
+        });
+        scoreEl.innerText = `TOUR : ${g.turn}`;
+    }
+
+    function handleTTTClick() {
+        if(!g.active || g.board[g.sel]) return;
+        g.board[g.sel] = g.turn;
+        if(checkWin(g.board, g.turn)) return endTTT(g.turn + " GAGNE !");
+        if(g.board.every(b => b)) return endTTT("ÉGALITÉ");
+        if(g.mode === 'LOCAL') { g.turn = (g.turn === 'X') ? 'O' : 'X'; } 
+        else { g.turn = 'O'; setTimeout(iaTTT, 400); }
+    }
+
+    function iaTTT() {
+        let empty = g.board.map((v,i) => v === null ? i : null).filter(v => v !== null);
+        let move = empty[Math.floor(Math.random()*empty.length)];
+        g.board[move] = 'O';
+        if(checkWin(g.board, 'O')) endTTT("L'IA GAGNE");
+        else if(g.board.every(b => b)) endTTT("ÉGALITÉ");
+        else g.turn = 'X';
+    }
+
+    function checkWin(b, p) {
+        const w = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+        return w.some(c => c.every(i => b[i] === p));
+    }
+
+    function endTTT(txt) { g.active = false; clearInterval(loop); setTimeout(() => showInternalMessage("FIN", txt), 500); }
+
+    // --- PONG ---
+    function startPong(mode = 'IA') { 
+        resetAll(); currentGame = 'pong'; canvas.style.display = "block"; menuUi.style.display = "none"; 
+        g = { p1:90, p2:90, bx:160, by:120, dx:3, dy:2, s1:0, s2:0, mu:false, md:false, mu2:false, md2:false, mode: mode }; 
+        loop = setInterval(() => { 
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240); 
+            if(g.mu) g.p1 = Math.max(0, g.p1-4); if(g.md) g.p1 = Math.min(200, g.p1+4); 
+            if(g.mode === 'IA') { if(g.bx > 160) { if(g.by > g.p2+20) g.p2+=3; else g.p2-=3; } } 
+            else { if(g.mu2) g.p2 = Math.max(0, g.p2-4); if(g.md2) g.p2 = Math.min(200, g.p2+4); }
+            g.bx += g.dx; g.by += g.dy; 
+            if(g.by<=0 || g.by>=235) g.dy *= -1; 
+            if(g.bx <= 20 && g.bx > 10 && g.by > g.p1 && g.by < g.p1+40) { g.dx = Math.abs(g.dx) * 1.05; g.bx = 21; } 
+            if(g.bx >= 290 && g.bx < 300 && g.by > g.p2 && g.by < g.p2+40) { g.dx = -Math.abs(g.dx) * 1.05; g.bx = 289; } 
+            if(g.bx < 0) { g.s2++; g.bx=160; g.dx=3; } 
+            if(g.bx > 320) { g.s1++; coins+=2; g.bx=160; g.dx=-3; } 
+            scoreEl.innerText = `P1: ${g.s1} - P2: ${g.s2}`; 
+            ctx.fillStyle="#fff"; ctx.fillRect(10, g.p1, 8, 40); ctx.fillRect(302, g.p2, 8, 40); ctx.fillRect(g.bx, g.by, 6, 6); 
+        }, 1000/60); 
+    }
+
+    // --- RUN ---
+    function startPlatform(level = 1) {
+        resetAll(); currentGame = 'platform'; canvas.style.display = "block"; menuUi.style.display = "none";
+        if(level === 1) score = 0;
+        let platforms = [{x:0, y:220, w:100}];
+        for(let i=1; i<5; i++) platforms.push({x: Math.random()*200, y: 220-(i*45), w: 60+Math.random()*40});
+        let last = platforms[platforms.length-1];
+        g = { px:20, py:180, vy:0, j:false, ml:false, mr:false, plats: platforms, star: {x: last.x+10, y: last.y-20}, lvl: level };
+        loop = setInterval(() => {
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240);
+            if(g.ml) g.px -= 4; if(g.mr) g.px += 4;
+            g.vy += 0.45; g.py += g.vy; g.j = true;
+            g.plats.forEach(p => {
+                ctx.fillStyle="#2ecc71"; ctx.fillRect(p.x, p.y, p.w, 10);
+                if(g.vy>0 && g.px+15>p.x && g.px<p.x+p.w && g.py+15>p.y && g.py+15<p.y+10) { g.py=p.y-15; g.vy=0; g.j=false; }
+            });
+            ctx.fillStyle = skins.run; ctx.fillRect(g.px, g.py, 15, 15);
+            ctx.fillStyle="#f1c40f"; ctx.fillRect(g.star.x, g.star.y, 15, 15);
+            if(g.px+15 > g.star.x && g.px < g.star.x+15 && g.py+15 > g.star.y && g.py < g.star.y+15) { score++; coins += 5; startPlatform(g.lvl + 1); }
+            if(g.py > 240) showInternalMessage("GAME OVER", "Score: " + score);
+            scoreEl.innerText = `LVL: ${score} | 💰 ${coins}`;
+        }, 1000/60);
+    }
+
+    // --- SHOOTER ---
+    function startShooter(lvl = 1) {
+        resetAll(); currentGame = 'shooter'; canvas.style.display = "block"; menuUi.style.display = "none";
+        g = { x:145, ml:false, mr:false, bullets:[], enemies:[], tick:0, lvl: lvl };
+        for(let r=0; r<3; r++) for(let i=0; i<8; i++) g.enemies.push({x: i*35+20, y: r*25+30, s:1});
+        loop = setInterval(() => {
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240);
+            if(g.ml) g.x = Math.max(0, g.x-4); if(g.mr) g.x = Math.min(290, g.x+4);
+            g.bullets.forEach((b, i) => {
+                b.y -= 5; ctx.fillStyle = skins.shooter; ctx.fillRect(b.x, b.y, 3, 8);
+                g.enemies.forEach(e => { if(e.s && b.x > e.x && b.x < e.x+25 && b.y < e.y+15) { e.s=0; g.bullets.splice(i,1); coins++; } });
+            });
+            let active = 0;
+            g.enemies.forEach(e => { if(e.s) { active++; ctx.fillStyle="#f0f"; ctx.fillRect(e.x, e.y, 25, 15); e.x += Math.sin(g.tick/20); e.y += 0.05; if(e.y>210) showInternalMessage("GAME OVER", "Invasion !"); } });
+            ctx.fillStyle="#fff"; ctx.fillRect(g.x, 220, 30, 10); g.tick++;
+            if(active === 0) startShooter(lvl+1);
+            scoreEl.innerText = `💰 ${coins}`;
+        }, 1000/60);
+    }
+
+    // --- SNAKE ---
+    function startSnake() {
+        resetAll(); currentGame = 'snake'; canvas.style.display = "block"; menuUi.style.display = "none";
+        g = { s: [{x:10,y:10}], f: {x:15,y:10}, d: 'right' }; score = 0;
+        loop = setInterval(() => {
+            let h = {...g.s[0]};
+            if(g.d==='up') h.y--; if(g.d==='down') h.y++; if(g.d==='left') h.x--; if(g.d==='right') h.x++;
+            if(h.x<0||h.x>=32||h.y<0||h.y>=24||g.s.some(s=>s.x===h.x&&s.y===h.y)) return showInternalMessage("PERDU", "Score: "+score);
+            g.s.unshift(h);
+            if(h.x===g.f.x && h.y===g.f.y) { score++; coins += 2; g.f={x:Math.floor(Math.random()*32), y:Math.floor(Math.random()*24)}; } else g.s.pop();
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240); ctx.fillStyle = skins.snake; g.s.forEach(s=>ctx.fillRect(s.x*10,s.y*10,9,9));
+            ctx.fillStyle="#ff4757"; ctx.fillRect(g.f.x*10,g.f.y*10,9,9); scoreEl.innerText = `SCORE: ${score}`;
+        }, 100);
+    }
+
+    // --- BRICKS ---
+    function startBreakout() {
+        resetAll(); currentGame = 'breakout'; canvas.style.display = "block"; menuUi.style.display = "none";
+        g = { x:130, bx:160, by:150, dx:2, dy:-2, bricks: [], ml:false, mr:false };
+        for(let r=0; r<4; r++) for(let c=0; c<7; c++) g.bricks.push({x: c*44+8, y: r*15+40, s:1});
+        loop = setInterval(() => {
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240);
+            if(g.ml) g.x = Math.max(0, g.x-5); if(g.mr) g.x = Math.min(260, g.x+5);
+            g.bx += g.dx; g.by += g.dy;
+            if(g.bx<0 || g.bx>315) g.dx *= -1; if(g.by<0) g.dy *= -1;
+            if(g.by>225 && g.bx>g.x && g.bx<g.x+60) g.dy = -Math.abs(g.dy);
+            g.bricks.forEach(b => { if(b.s) { if(g.bx>b.x && g.bx<b.x+40 && g.by>b.y && g.by<b.y+10) { b.s=0; g.dy*=-1; coins++; } ctx.fillStyle="#ff4757"; ctx.fillRect(b.x, b.y, 40, 10); } });
+            ctx.fillStyle="#fff"; ctx.fillRect(g.x, 230, 60, 8); ctx.fillStyle = "#ff0"; ctx.fillRect(g.bx, g.by, 6, 6);
+            if(g.by > 240) showInternalMessage("PERDU", "💰 " + coins);
+            scoreEl.innerText = `💰 ${coins}`;
+        }, 1000/60);
+    }
+
+    // --- FLAPPY ---
+    function startFlappy() { 
+        resetAll(); currentGame = 'flappy'; canvas.style.display = "block"; menuUi.style.display = "none"; 
+        g = { y:120, v:0, p: [{x:320,y:80}] }; score = 0; 
+        loop = setInterval(() => { 
+            ctx.fillStyle="#000"; ctx.fillRect(0,0,320,240); 
+            g.v += 0.25; g.y += g.v; 
+            g.p.forEach(p => { 
+                p.x -= 3; ctx.fillStyle="#2ecc71"; ctx.fillRect(p.x,0,40,p.y); ctx.fillRect(p.x,p.y+80,40,240); 
+                if(p.x<-40) { p.x=320; p.y=Math.random()*120+20; score++; coins+=5; } 
+                if(50<p.x+40 && 65>p.x && (g.y<p.y || g.y+15>p.y+80)) showInternalMessage("CRASH", "Score: "+score); 
+            }); 
+            ctx.fillStyle="#f1c40f"; ctx.fillRect(50, g.y, 15, 15); 
+            scoreEl.innerText = `SCORE: ${score}`; 
+            if(g.y>240 || g.y<0) showInternalMessage("CRASH", "Score: "+score); 
+        }, 1000/60); 
+    }
+
+    // --- CONTROLES ---
+    function input(type) {
+        if(type === 'B') return resetAll();
+        if(!g) return;
+        
+        if(type === 'up') g.mu = true; if(type === 'down') g.md = true;
+        if(type === 'left') g.ml = true; if(type === 'right') g.mr = true;
+
+        if(currentGame === 'tetris') {
+            if(type === 'left') moveTetris(-1,0);
+            if(type === 'right') moveTetris(1,0);
+            if(type === 'down') moveTetris(0,1);
+            if(type === 'A' || type === 'up') rotateTetris();
+        }
+        if(currentGame === 'ttt' && type === 'A') handleTTTClick();
+        if(currentGame === 'platform' && type === 'A' && !g.j) { g.vy = -8; g.j = true; }
+        if(currentGame === 'shooter' && type === 'A') g.bullets.push({x: g.x+13, y: 210});
+        if(currentGame === 'flappy' && type === 'A') g.v = -4.5;
+        if(currentGame === 'snake') {
+            if(type==='up'&&g.d!=='down') g.d='up'; if(type==='down'&&g.d!=='up') g.d='down';
+            if(type==='left'&&g.d!=='right') g.d='left'; if(type==='right'&&g.d!=='left') g.d='right';
+        }
+        if(currentGame === 'ttt') {
+            if(type === 'up') g.sel = Math.max(0, g.sel - 3);
+            if(type === 'down') g.sel = Math.min(8, g.sel + 3);
+            if(type === 'left') g.sel = Math.max(0, g.sel - 1);
+            if(type === 'right') g.sel = Math.min(8, g.sel + 1);
+        }
+    }
+
+    function stopInput(type) {
+        if(!g) return;
+        if(type === 'left') g.ml = false; if(type === 'right') g.mr = false;
+        if(type === 'up') g.mu = false; if(type === 'down') g.md = false;
+    }
+
+    window.onkeydown = (e) => {
+        const key = e.key.toLowerCase();
+        if(key === 'arrowup') input('up'); if(key === 'arrowdown') input('down');
+        if(key === 'arrowleft') input('left'); if(key === 'arrowright') input('right');
+        if(key === 'enter' || key === ' ') input('A'); if(key === 'escape') input('B');
+        if(currentGame === 'pong' && g.mode === 'LOCAL') { if(key === 'z') g.mu2 = true; if(key === 's') g.md2 = true; }
+    };
+
+    window.onkeyup = (e) => {
+        const key = e.key.toLowerCase();
+        if(key === 'arrowup') stopInput('up'); if(key === 'arrowdown') stopInput('down');
+        if(key === 'arrowleft') stopInput('left'); if(key === 'arrowright') stopInput('right');
+        if(key === 'z') g.mu2 = false; if(key === 's') g.md2 = false;
+    };
+</script>
+</body>
+</html>
